@@ -27,6 +27,12 @@ if os.name == 'nt':
 else:
     import fcntl
 
+# --- Windows: console cp1252 nao decodifica emoji; forca UTF-8 na saida ---
+if sys.platform == "win32":
+    for _fluxo in (sys.stdout, sys.stderr):
+        if hasattr(_fluxo, "reconfigure"):
+            _fluxo.reconfigure(encoding="utf-8")
+
 VALID_SIZES = {
     '1024x1024', '1280x720', '720x1280', '1792x1024', '1024x1792',
     '1536x1024', '1024x1536', '1080x1080', '1080x1350', '1080x1920',

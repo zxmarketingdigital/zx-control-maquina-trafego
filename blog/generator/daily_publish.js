@@ -34,6 +34,16 @@ function resolvePython() {
 }
 const PY = resolvePython();
 
+// Geração do artigo: timeout do agente e retry em erro transitório do Gemini (503).
+// Valor inválido, zero ou negativo na variável de ambiente cai no padrão.
+function positiveIntEnv(name, fallback) {
+  const value = Number.parseInt(process.env[name], 10);
+  return Number.isFinite(value) && value > 0 ? value : fallback;
+}
+const AGENT_TIMEOUT_MS = positiveIntEnv('BLOG_AGENT_TIMEOUT_MS', 420000);
+const MAX_ATTEMPTS = 3;
+const RETRY_DELAY_MS = positiveIntEnv('BLOG_RETRY_DELAY_MS', 180000);
+
 let CONFIG = {};
 try { CONFIG = JSON.parse(fs.readFileSync(path.join(ROOT, 'config.json'), 'utf8')); } catch (_) { CONFIG = {}; }
 
@@ -46,6 +56,15 @@ const LIST_MODE = args.includes('--list');
 function log(message) { console.log(`[blog] ${message}`); }
 function warn(message) { console.warn(`[blog][warn] ${message}`); }
 function err(message) { console.error(`[blog][erro] ${message}`); }
+// Bloqueia a thread principal de forma síncrona: usado só para o backoff do
+// retry do Gemini, num script de lote sem I/O concorrente para perder.
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function looksLikeTransientGeminiError(text) {
+  return /\b503\b/.test(text || '') || /UNAVAILABLE/i.test(text || '');
+}
 function readQueue() {
   try { return JSON.parse(fs.readFileSync(QUEUE, 'utf8')); }
   catch (e) { throw new Error(`não foi possível ler queue.json: ${e.message}`); }
@@ -87,11 +106,20 @@ function generateMissingArticle(target) {
   }
   log(`conteúdo ausente; gerando artigo com Gemini para ${target.slug}...`);
   let result;
-  try {
-    result = spawnSync(PY.cmd, [...PY.pre, AGENT, '--slug', target.slug], { cwd: ROOT, encoding: 'utf8', timeout: 180000 });
-  } catch (e) {
-    err(`não foi possível iniciar o agente: ${e.message}`);
-    return false;
+  for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
+    try {
+      // Timeout elevado: um artigo pillar completo estoura os 180s originais.
+      result = spawnSync(PY.cmd, [...PY.pre, AGENT, '--slug', target.slug], { cwd: ROOT, encoding: 'utf8', timeout: AGENT_TIMEOUT_MS });
+    } catch (e) {
+      err(`não foi possível iniciar o agente: ${e.message}`);
+      return false;
+    }
+    const failed = Boolean(result.error) || result.status !== 0;
+    if (!failed) break;
+    const combined = `${result.stdout || ''}\n${result.stderr || ''}`;
+    if (!looksLikeTransientGeminiError(combined) || attempt === MAX_ATTEMPTS) break;
+    warn(`Gemini retornou erro transitório (tentativa ${attempt}/${MAX_ATTEMPTS}); nova tentativa em ${RETRY_DELAY_MS / 1000}s...`);
+    sleepSync(RETRY_DELAY_MS);
   }
   if (result.stdout) console.log(result.stdout.trim());
   if (result.stderr) console.error(result.stderr.trim());
