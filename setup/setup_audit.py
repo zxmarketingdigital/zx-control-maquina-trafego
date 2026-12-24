@@ -127,15 +127,17 @@ def c_gemini():
 
 
 def _google_env_summary():
+    # O token de desenvolvedor não conta: o Google o desativou em 09/09/2026 e
+    # ele nunca autenticou a conta do aluno. Se sobrou no arquivo, é ignorado.
     status = 'não informado'
     credential_keys = {
         'GOOGLE_ADS_CUSTOMER_ID',
         'GOOGLE_ADS_LOGIN_CUSTOMER_ID',
         'GOOGLE_ADS_REFRESH_TOKEN',
         'GOOGLE_ADS_ACCESS_TOKEN',
-        'GOOGLE_ADS_DEVELOPER_TOKEN',
     }
     present = set()
+    conta = conta_lida = ''
     content = GOOGLE_ENV.read_text(encoding='utf-8')
     for raw_line in content.splitlines():
         line = raw_line.strip()
@@ -152,9 +154,16 @@ def _google_env_summary():
             value = value[1:-1].strip()
         if key == 'STATUS':
             status = value or 'vazio'
+        elif key == 'GOOGLE_ADS_PIPEDREAM_CONTA_LIDA':
+            conta_lida = value
         elif key in credential_keys and value:
             present.add(key)
-    return status, len(present)
+            if key == 'GOOGLE_ADS_CUSTOMER_ID':
+                conta = value.replace('-', '')
+    # A leitura só comprova a conta que foi lida: se o aluno trocou de conta
+    # depois, ou a conexão ficou pendente, o registro antigo não vale.
+    comprovada = status == 'connected' and bool(conta) and conta_lida == conta
+    return status, len(present), comprovada
 
 
 def c_google():
@@ -168,9 +177,11 @@ def c_google():
         messages.append(f'aviso: google_ads.env: {detail} (Etapa 4)')
 
     try:
-        status, credential_count = _google_env_summary()
+        status, credential_count, conta_lida = _google_env_summary()
         messages.append(f'STATUS={status}')
         messages.append(f'{credential_count} credencial(is) presente(s), valores não exibidos')
+        if conta_lida:
+            messages.append('conta lida pelo Pipedream (não exige token no arquivo)')
     except Exception as exc:
         messages.append(f'google_ads.env não pôde ser lido: {exc}')
 

@@ -91,7 +91,9 @@ Se o Python for inferior a 3.9 ou o script terminar com erro, corrija o ambiente
 
 ### O que faz
 
-Configura a chave `GEMINI_API_KEY`, a única obrigatória. Oriente a criação em `aistudio.google.com/apikey`, usando o nível gratuito. O script também oferece conexões opcionais para HiggsField, Meta Ads, Google Ads e Cloudflare.
+Configura a chave `GEMINI_API_KEY`, a única obrigatória. Oriente a criação em `aistudio.google.com/apikey`, usando o nível gratuito. O script também oferece conexões opcionais para HiggsField, Meta Ads e Cloudflare.
+
+O Google Ads não pede nada nesta etapa: a conta é ligada na Etapa 4, com o login do Google do aluno. O antigo token de desenvolvedor foi desativado pelo Google em 09/09/2026. Nunca peça esse token nem mande o aluno criar um. Se ele já tiver um salvo, deixe como está: não atrapalha e não é usado.
 
 O caminho padrão da instalação custa **R$ 0**. Meta Ads, Google Ads, Cloudflare, HiggsField, upgrades de modelo e qualquer mídia paga são opcionais. A ausência de uma opção paga nunca pode bloquear o setup.
 
@@ -102,7 +104,7 @@ As credenciais devem ser gravadas somente em `~/.operacao-ia/config/maquina.env`
 Explique antes de perguntar:
 
 1. Se o aluno já tem uma `GEMINI_API_KEY`; se não tiver, conduza a criação gratuita.
-2. Quais integrações opcionais deseja conectar agora: Meta Ads, Google Ads, Cloudflare e HiggsField.
+2. Quais integrações opcionais deseja conectar agora: Meta Ads, Cloudflare e HiggsField. Avise que o Google Ads fica para a Etapa 4.
 3. Se prefere deixar alguma integração opcional para depois.
 
 Nunca peça que o aluno cole uma chave em uma mensagem pública se houver um prompt seguro, fluxo OAuth ou entrada protegida disponível. Não repita a chave depois de recebê-la.
@@ -221,7 +223,7 @@ Não marque como concluída apenas porque o script terminou: o MP4 precisa exist
 
 ### O que faz
 
-Instala o núcleo de operação de tráfego pago para Meta e Google. Para Meta, reaproveita uma conexão e um perfil válidos quando já existirem; caso contrário, conduz o MCP oficial com OAuth e usa o fallback de System User Token quando necessário. Para Google, conecta a conta somente se o aluno escolher fazê-lo.
+Instala o núcleo de operação de tráfego pago para Meta e Google. Para Meta, reaproveita uma conexão e um perfil válidos quando já existirem; caso contrário, conduz o MCP oficial com OAuth e usa o fallback de System User Token quando necessário. Para Google, conecta a conta somente se o aluno escolher fazê-lo, sempre com o login do Google do próprio aluno.
 
 A etapa instala leitura de métricas e análise de performance. Quando o aluno conecta o Google, também instala `google-metrics-fetcher` e `google-performance-analyzer` e cria o `google_perfil.json`. Ela não publica campanha nem inicia gasto automaticamente. A conexão com contas de anúncio é opcional e a instalação continua sem ela no caminho de custo zero.
 
@@ -238,6 +240,19 @@ Antes do script, pergunte:
 
 Explique as permissões solicitadas antes do OAuth. Nunca peça para o aluno executar comandos ou colar tokens no terminal. Se for usado um token de fallback, receba-o somente por entrada segura e mascare-o imediatamente.
 
+### Como conectar o Google Ads
+
+As skills de Google deste setup leem a conta pelas ferramentas `google_ads-*` do Pipedream, um serviço que guarda o login do Google do aluno. Nesse caminho não existe token para copiar ou colar. Antes de rodar o script:
+
+1. Veja se as ferramentas `google_ads-*` aparecem nesta conversa.
+2. Se aparecem, faça uma leitura real, que não altera nada: `google_ads-list-account-id-options` mostra as contas que o login alcança e `google_ads-list-customer-clients` mostra as contas dentro de uma conta de administrador (MCC).
+3. Confirme com o aluno qual é a conta dele. O ID precisa ter aparecido no retorno da leitura. Retorno vazio ou com erro não comprova nada: repita a leitura.
+4. No script, informe o Customer ID (e o da MCC, se houver), responda `pipedream` quando ele perguntar pela conexão e informe o ID que voltou na leitura. Sem essa leitura, a conexão fica pendente. Nunca informe um ID que não voltou na leitura.
+
+Se as ferramentas `google_ads-*` não aparecem, o Pipedream ainda não está ligado a este Claude Code. Este setup ainda não traz o passo a passo dessa ligação: não invente endereço, comando nem tela. Diga isso ao aluno, rode o script com `--skip-google`, siga com o restante e oriente-o a pedir ajuda no grupo da turma. A conexão pode ser feita depois, repetindo só esta etapa.
+
+Quem já tem um refresh token ou access token do Google Ads pode continuar usando: o script aceita os dois por entrada segura.
+
 ### Qual script `setup/*.py` roda
 
 Execute você mesmo:
@@ -250,6 +265,7 @@ O script deve orquestrar as conexões escolhidas, reutilizar componentes válido
 
 - O perfil de contas, objetivos e KPIs foi criado ou reaproveitado sem dados hardcoded.
 - Cada plataforma escolhida foi autenticada e validada com uma leitura real, ou recebeu diagnóstico corrigível.
+- Google Ads ligado pelo Pipedream só aparece como conectado depois de uma leitura real da conta do aluno.
 - Meta não mostra token completo e a origem do token está protegida.
 - O fetcher e o analyzer conseguem ler o perfil do aluno.
 - Nenhuma campanha foi publicada, ativada ou cobrada sem autorização explícita.

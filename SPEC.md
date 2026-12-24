@@ -126,8 +126,8 @@ apenas reaproveita o que já existe.
 
 ### Etapa 1 — Chaves e contas
 Guia a criação da `GEMINI_API_KEY` (aistudio.google.com/apikey, ~2 min, grátis) — **única
-obrigatória**. Opcionais com degradação graciosa: HiggsField, conta Meta Ads, Google Ads,
-Cloudflare (para o blog). Grava em `~/.operacao-ia/config/maquina.env` (chmod 600) e valida
+obrigatória**. Opcionais com degradação graciosa: HiggsField, conta Meta Ads,
+Cloudflare (para o blog). Google Ads não pede chave aqui: a conta é ligada na Etapa 4. Grava em `~/.operacao-ia/config/maquina.env` (chmod 600) e valida
 cada chave com uma chamada real antes de marcar como OK.
 
 ### Etapa 2 — Criativos com IA: imagem
@@ -149,7 +149,10 @@ Teste de aceitação: renderizar 1 MP4 9:16 localmente e aprovar no `zx-safezone
 núcleo: OAuth do MCP oficial (com fallback de System User Token), `meta-metrics-fetcher` e
 `meta-performance-analyzer` (ambos já são "aluno-shaped": leem `meta_perfil.json` com contas,
 KPIs, `scale_at`/`kill_at` por aluno).
-**4b — Google Ads.** Conecta a conta e instala o núcleo de campanha equivalente.
+**4b — Google Ads.** Conecta a conta por login do Google (OAuth) e instala o núcleo de campanha
+equivalente. Aceita a conta ligada pelo Pipedream, registrada só depois de uma leitura real, ou
+refresh/access token já existente. Token de desenvolvedor não é usado: o Google o desativou em
+09/09/2026.
 Herdar o aviso do Setup 6: `cpa`/`roas` vêm do **pixel**, que pode contar PIX gerado e não pago
 — cruzar sempre com venda paga real antes de cortar budget.
 

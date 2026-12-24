@@ -3,8 +3,10 @@
 
 As conexões de plataforma são deliberadamente stubs. A autenticação real ocorre
 na conversa do Claude, via MCP oficial (ou pelo fallback de System User Token),
-e este script apenas recebe e grava o token que já foi obtido. Nenhuma campanha
-é publicada por este arquivo.
+e este script apenas recebe e grava o token que já foi obtido. No Google Ads há
+também a conta ligada pelo Pipedream: ali não existe token para gravar, e o
+script registra a conta que o Claude acabou de ler. Nenhuma campanha é publicada
+por este arquivo.
 """
 
 import argparse
@@ -44,6 +46,10 @@ GOOGLE_TOKEN_NAME = "GOOGLE_ADS_ACCESS_TOKEN"
 META_MCP_PLACEHOLDER = "<META_TOKEN_OBTIDO_VIA_MCP>"
 META_SYSTEM_USER_PLACEHOLDER = "<META_TOKEN_OBTIDO_VIA_SYSTEM_USER>"
 GOOGLE_PLACEHOLDER = "<GOOGLE_ADS_TOKEN_OBTIDO_VIA_CONEXAO>"
+# Conta que respondeu a uma leitura real pelo Pipedream. Só vale quando é a mesma
+# de GOOGLE_ADS_CUSTOMER_ID: trocar a conta exige uma leitura nova.
+GOOGLE_CONTA_LIDA = "GOOGLE_ADS_PIPEDREAM_CONTA_LIDA"
+VIA_PIPEDREAM = "pipedream"
 
 
 def mascarar(valor: str) -> str:
@@ -255,7 +261,7 @@ def salvar_perfil(perfil: dict, path: Path = META_PROFILE) -> bool:
         return False
 
 
-def ler_metricas() -> list[dict] | None:
+def ler_metricas() -> Optional[list[dict]]:
     texto = resposta(
         "Métricas e metas numéricas, separadas por vírgula (ex.: cpa=80, roas=3): "
     )
@@ -413,19 +419,37 @@ def customer_id_valido(valor: str) -> bool:
     return bool(re.fullmatch(r"[0-9]{10}|[0-9]{3}-[0-9]{3}-[0-9]{4}", bruto))
 
 
+def credencial_google_valida(valor: str) -> bool:
+    """'pipedream' é a resposta que indica a forma de conexão, nunca um token."""
+    if (valor or "").strip().lower() == VIA_PIPEDREAM:
+        return False
+    return token_valido(valor, (GOOGLE_PLACEHOLDER,))
+
+
+def conta_lida_pelo_pipedream(valores: dict[str, str], customer_id: str) -> bool:
+    """True se a conexão pelo Pipedream foi comprovada para ESTA conta."""
+    lida = valores.get(GOOGLE_CONTA_LIDA, "").strip()
+    return (
+        bool(customer_id)
+        and valores.get("STATUS", "").strip() == "connected"
+        and customer_id_valido(lida)
+        and normalizar_customer_id(lida) == customer_id
+    )
+
+
 def credencial_google(valores: dict[str, str]) -> str:
     """Devolve a credencial que de fato AUTENTICA o acesso à conta do aluno.
 
     O developer token NÃO entra aqui: ele identifica a aplicação perante a API,
-    não o dono da conta — no fluxo do produto quem o detém é o Pipedream, e o
-    aluno só faz OAuth. Aceitá-lo como credencial fazia o setup gravar
+    não o dono da conta. O Google o desativou em 09/09/2026 e hoje só o login
+    (OAuth) dá acesso. Aceitá-lo como credencial fazia o setup gravar
     STATUS=connected e instalar as skills sem nenhuma autenticação real.
     """
     acesso = valores.get(GOOGLE_TOKEN_NAME, "").strip()
-    if token_valido(acesso, (GOOGLE_PLACEHOLDER,)):
+    if credencial_google_valida(acesso):
         return acesso
     refresh = valores.get("GOOGLE_ADS_REFRESH_TOKEN", "").strip()
-    if token_valido(refresh, (GOOGLE_PLACEHOLDER,)):
+    if credencial_google_valida(refresh):
         return refresh
     return ""
 
@@ -450,17 +474,21 @@ def executar_google() -> str:
     )
     perfil_existente = carregar_perfil(GOOGLE_PROFILE)
 
+    pipedream_existente = conta_lida_pelo_pipedream(valores, customer_existente)
     instalacao_valida = (
-        token_valido(token_existente, (GOOGLE_PLACEHOLDER,))
+        (bool(token_existente) or pipedream_existente)
         and bool(customer_existente)
         and perfil_existente
     )
     if instalacao_valida:
         proteger(GOOGLE_ENV)
         proteger(GOOGLE_PROFILE)
+        origem = (
+            f"credencial {mascarar(token_existente)}" if token_existente else "pelo Pipedream"
+        )
         print(
             f"✅ Instalação Google Ads válida reaproveitada "
-            f"(credencial {mascarar(token_existente)}; conta {mascarar(customer_existente)})."
+            f"({origem}; conta {mascarar(customer_existente)})."
         )
         instalar_skills_google()
         return "connected"
@@ -470,7 +498,7 @@ def executar_google() -> str:
             "ele não será reaproveitado e a conta precisa ser informada de novo."
         )
 
-    if token_valido(token_existente, (GOOGLE_PLACEHOLDER,)):
+    if token_existente:
         proteger(GOOGLE_ENV)
         print(f"✅ Credencial Google Ads existente reaproveitada: {mascarar(token_existente)}")
 
@@ -517,8 +545,27 @@ def executar_google() -> str:
     login_id = normalizar_customer_id(login_informado) if login_informado else ""
 
     token_recebido = resposta(
-        "Access token já obtido pelo Claude (ou 'pular'; ele não será exibido): "
+        "Conta ligada pelo Pipedream? Responda 'pipedream' (não há token para colar). "
+        "Se não, informe o access token já obtido pelo Claude (ou 'pular'; ele não será exibido): "
     )
+    if token_recebido.strip().lower() == VIA_PIPEDREAM:
+        # O script não alcança o MCP. A prova é a conta que voltou na leitura
+        # feita pelo Claude: sem ela, ou com outra conta, não há conexão.
+        conta_lida = resposta(
+            "Customer ID que voltou na leitura real feita agora pelo Pipedream "
+            "(Enter se a leitura não foi feita ou falhou): "
+        )
+        if not customer_id_valido(conta_lida) or normalizar_customer_id(conta_lida) != customer_id:
+            atualizar_env(GOOGLE_ENV, {"STATUS": "pending"})
+            print(
+                "⚠️ A leitura pelo Pipedream não confirmou a conta informada; Google Ads ficou "
+                "pendente. Leia essa conta pelo Pipedream e rode a etapa de novo."
+            )
+            return "pending"
+        return concluir_google(
+            {GOOGLE_CONTA_LIDA: customer_id},
+            customer_id, login_id, "conta lida pelo Pipedream, sem token gravado", perfil_existente,
+        )
     token = conectar_google_ads(token_recebido) if token_recebido else acesso_existente
     refresh_recebido = resposta(
         "Refresh token Google Ads já obtido pelo Claude (opcional neste stub): "
@@ -527,21 +574,46 @@ def executar_google() -> str:
     # sem cair de volta no refresh já salvo, um aluno que só tinha refresh token
     # ficava pendente mesmo possuindo credencial utilizável.
     refresh_token = refresh_recebido if refresh_recebido else refresh_existente
-    acesso_ok = token_valido(token, (GOOGLE_PLACEHOLDER,))
-    refresh_ok = token_valido(refresh_token, (GOOGLE_PLACEHOLDER,))
+    acesso_ok = credencial_google_valida(token)
+    refresh_ok = credencial_google_valida(refresh_token)
     # Refresh token sozinho TAMBÉM conecta: ele renova o access token. Exigir
     # access aqui contradizia credencial_google, que já o aceita, e deixava
     # pendente um aluno que na prática está conectado.
     if not acesso_ok and not refresh_ok:
+        nada_novo = not token_recebido and not refresh_recebido
+        if nada_novo and conta_lida_pelo_pipedream(valores, customer_id):
+            # Mesma regra do refresh: Enter não rebaixa uma conexão já comprovada.
+            return concluir_google(
+                {}, customer_id, login_id, "pelo Pipedream, já registrada", perfil_existente
+            )
         atualizar_env(GOOGLE_ENV, {"STATUS": "pending"})
         print("⚠️ Nenhuma credencial real recebida; Google Ads ficou pendente.")
         return "pending"
 
-    atualizacoes = {"GOOGLE_ADS_CUSTOMER_ID": customer_id, "STATUS": "connected"}
+    atualizacoes = {}
     if acesso_ok:
         atualizacoes[GOOGLE_TOKEN_NAME] = token
     if refresh_ok:
         atualizacoes["GOOGLE_ADS_REFRESH_TOKEN"] = refresh_token
+    exibido = mascarar(token) if acesso_ok else "via refresh token"
+    return concluir_google(
+        atualizacoes,
+        customer_id,
+        login_id,
+        f"credenciais salvas de forma protegida: acesso {exibido}",
+        perfil_existente,
+    )
+
+
+def concluir_google(
+    dados: dict[str, str],
+    customer_id: str,
+    login_id: str,
+    resumo: str,
+    perfil_existente: Optional[dict],
+) -> str:
+    """Grava a conexão comprovada, cria o perfil que faltar e instala as skills."""
+    atualizacoes = {**dados, "GOOGLE_ADS_CUSTOMER_ID": customer_id, "STATUS": "connected"}
     if login_id:
         atualizacoes["GOOGLE_ADS_LOGIN_CUSTOMER_ID"] = login_id
     if not atualizar_env(GOOGLE_ENV, atualizacoes):
@@ -549,8 +621,7 @@ def executar_google() -> str:
         # arquivo antigo e operaria com a conta errada.
         print("⚠️ Não foi possível gravar google_ads.env; Google Ads ficou pendente.")
         return "pending"
-    exibido = mascarar(token) if acesso_ok else "via refresh token"
-    print(f"✅ Google Ads conectado; credenciais salvas de forma protegida: acesso {exibido}")
+    print(f"✅ Google Ads conectado; {resumo}")
 
     if not perfil_existente:
         criar_perfil_google_interativo()
@@ -589,7 +660,7 @@ def main(argv=None) -> int:
         # uma integração que o aluno acha que está de pé.
         print(
             "⚠️ Etapa 4 incompleta: a conexão com o Google Ads foi solicitada e ficou PENDENTE. "
-            "Nenhuma campanha foi publicada. Corrija a conta ou a credencial e rode a etapa de novo; "
+            "Nenhuma campanha foi publicada. Corrija a conta ou a conexão e rode a etapa de novo; "
             "se preferir deixar para depois, responda 'pular' quando ela perguntar."
         )
         return 1

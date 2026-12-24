@@ -34,7 +34,8 @@ Funciona no **Windows 10/11, macOS e Linux**. No Windows a instalação é nativ
 - Uma chave gratuita do Gemini — o próprio setup te guia na criação
 
 Opcional, para quem já anuncia: conta Meta Ads, conta Google Ads, conta Cloudflare (para
-publicar o blog).
+publicar o blog). O Google Ads é ligado com o seu login do Google: não é preciso pedir token de
+desenvolvedor, que o Google desativou em 09/09/2026.
 
 ### Windows (PowerShell)
 
