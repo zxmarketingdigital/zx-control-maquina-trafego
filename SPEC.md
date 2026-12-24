@@ -151,8 +151,9 @@ núcleo: OAuth do MCP oficial (com fallback de System User Token), `meta-metrics
 KPIs, `scale_at`/`kill_at` por aluno).
 **4b — Google Ads.** Conecta a conta por login do Google (OAuth) e instala o núcleo de campanha
 equivalente. Aceita a conta ligada pelo Pipedream, registrada só depois de uma leitura real, ou
-refresh/access token já existente. Token de desenvolvedor não é usado: o Google o desativou em
-09/09/2026.
+refresh/access token já existente. Token sozinho registra a conta, mas não gera relatório: as skills
+leem só pelo Pipedream, e a etapa avisa o aluno. Token de desenvolvedor não é usado: o Google o
+desativou em 09/09/2026.
 Herdar o aviso do Setup 6: `cpa`/`roas` vêm do **pixel**, que pode contar PIX gerado e não pago
 — cruzar sempre com venda paga real antes de cortar budget.
 

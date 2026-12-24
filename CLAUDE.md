@@ -251,7 +251,7 @@ As skills de Google deste setup leem a conta pelas ferramentas `google_ads-*` do
 
 Se as ferramentas `google_ads-*` não aparecem, o Pipedream ainda não está ligado a este Claude Code. Este setup ainda não traz o passo a passo dessa ligação: não invente endereço, comando nem tela. Diga isso ao aluno, rode o script com `--skip-google`, siga com o restante e oriente-o a pedir ajuda no grupo da turma. A conexão pode ser feita depois, repetindo só esta etapa.
 
-Quem já tem um refresh token ou access token do Google Ads pode continuar usando: o script aceita os dois por entrada segura.
+Quem já tem um refresh token ou access token do Google Ads não perde nada: o script aceita os dois por entrada segura e registra a conta. Mas o token sozinho não gera relatório, porque as skills de Google deste setup leem a conta só pelo Pipedream. Se as ferramentas `google_ads-*` não aparecem nesta conversa, diga ao aluno que a conta ficou registrada e que o relatório ainda não vai sair. Não apresente esse caso como leitura pronta.
 
 ### Qual script `setup/*.py` roda
 
@@ -266,6 +266,7 @@ O script deve orquestrar as conexões escolhidas, reutilizar componentes válido
 - O perfil de contas, objetivos e KPIs foi criado ou reaproveitado sem dados hardcoded.
 - Cada plataforma escolhida foi autenticada e validada com uma leitura real, ou recebeu diagnóstico corrigível.
 - Google Ads ligado pelo Pipedream só aparece como conectado depois de uma leitura real da conta do aluno.
+- Google Ads registrado só com token mostra o aviso de que o relatório depende do Pipedream, e o aluno foi informado disso.
 - Meta não mostra token completo e a origem do token está protegida.
 - O fetcher e o analyzer conseguem ler o perfil do aluno.
 - Nenhuma campanha foi publicada, ativada ou cobrada sem autorização explícita.

@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "setup"))
 
 PERFIL = ["vendas", "cpa=80", "cpa"]
+AVISO_SO_TOKEN = "o token sozinho não gera relatório"
 SKILLS_GOOGLE = ["google-metrics-fetcher", "google-performance-analyzer"]
 
 
@@ -219,6 +220,37 @@ class Etapa4PipedreamTest(Base):
         self.assertEqual(env.get("GOOGLE_ADS_ACCESS_TOKEN"), "acesso-de-exemplo")
         self.assertNotIn("acesso-de-exemplo", saida)
 
+    def test_so_token_avisa_que_o_relatorio_depende_do_pipedream(self):
+        for acesso, refresh in (("acesso-de-exemplo", ""), ("", "renovacao-de-exemplo")):
+            with self.subTest(acesso=acesso, refresh=refresh):
+                if self.env.exists():
+                    self.env.unlink()
+                if self.pago.GOOGLE_PROFILE.exists():
+                    self.pago.GOOGLE_PROFILE.unlink()
+                estado, _, saida = self.rodar(["sim", "123-456-7890", "", acesso, refresh] + PERFIL)
+                self.assertEqual(estado, "connected")
+                self.assertIn(AVISO_SO_TOKEN, saida)
+                # Rodar de novo reaproveita a conta e repete o aviso.
+                estado, _, saida = self.rodar([])
+                self.assertEqual(estado, "connected")
+                self.assertIn("reaproveitada", saida)
+                self.assertIn(AVISO_SO_TOKEN, saida)
+                self.assertNotIn("de-exemplo", saida)
+
+    def test_conta_lida_pelo_pipedream_nao_recebe_o_aviso(self):
+        self.assertNotIn(AVISO_SO_TOKEN, self.conectar()[2])
+        self.assertNotIn(AVISO_SO_TOKEN, self.rodar([])[2])
+        # Ter também um token guardado não muda isso: a leitura já foi comprovada.
+        self.pago.atualizar_env(self.env, {"GOOGLE_ADS_ACCESS_TOKEN": "acesso-de-exemplo"})
+        self.assertNotIn(AVISO_SO_TOKEN, self.rodar([])[2])
+
+    def test_leitura_de_outra_conta_nao_esconde_o_aviso(self):
+        self.conectar()
+        self.pago.atualizar_env(self.env, {
+            "GOOGLE_ADS_CUSTOMER_ID": "5555555555", "GOOGLE_ADS_ACCESS_TOKEN": "acesso-de-exemplo",
+        })
+        self.assertIn(AVISO_SO_TOKEN, self.rodar([])[2])
+
 
 class TextosTest(unittest.TestCase):
     def test_scripts_e_guias_nao_mandam_buscar_o_token(self):
@@ -229,6 +261,11 @@ class TextosTest(unittest.TestCase):
             texto = arquivo.read_text(encoding="utf-8")
             for trecho in proibidos:
                 self.assertNotIn(trecho, texto, arquivo.name)
+
+    def test_guia_diz_que_token_sozinho_nao_gera_relatorio(self):
+        guia = (ROOT / "CLAUDE.md").read_text(encoding="utf-8")
+        self.assertIn("o token sozinho não gera relatório", guia)
+        self.assertNotIn("pode continuar usando", guia)
 
 
 if __name__ == "__main__":

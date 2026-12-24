@@ -454,6 +454,15 @@ def credencial_google(valores: dict[str, str]) -> str:
     return ""
 
 
+def avisar_token_sem_leitura() -> None:
+    """As skills de Google leem só pelo Pipedream: token sozinho não gera relatório."""
+    print(
+        "⚠️ A conta está registrada só com token, e o token sozinho não gera relatório: as skills "
+        "de Google deste setup leem a conta pelo Pipedream. O relatório só sai quando as "
+        "ferramentas google_ads-* aparecerem no Claude Code. Seu token continua guardado."
+    )
+
+
 def executar_google() -> str:
     """Devolve o estado final: 'connected', 'skipped' ou 'pending'.
 
@@ -491,6 +500,8 @@ def executar_google() -> str:
             f"({origem}; conta {mascarar(customer_existente)})."
         )
         instalar_skills_google()
+        if not pipedream_existente:
+            avisar_token_sem_leitura()
         return "connected"
     if customer_bruto and not customer_existente:
         print(
@@ -629,6 +640,8 @@ def concluir_google(
         proteger(GOOGLE_PROFILE)
         print("✅ google_perfil.json existente e válido foi reaproveitado.")
     instalar_skills_google()
+    if not conta_lida_pelo_pipedream(ler_env(GOOGLE_ENV), customer_id):
+        avisar_token_sem_leitura()
     return "connected"
 
 
