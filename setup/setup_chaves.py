@@ -23,9 +23,13 @@ CONFIG_DIR = Path.home() / ".operacao-ia" / "config"
 CREDENTIALS = {
     "gemini": ("gemini.env", "GEMINI_API_KEY"),
     "meta": ("meta.env", "META_ACCESS_TOKEN"),
-    "google_ads": ("google_ads.env", "GOOGLE_ADS_DEVELOPER_TOKEN"),
     "cloudflare": ("cloudflare.env", "CLOUDFLARE_API_TOKEN"),
 }
+
+# O Google Ads não entra em CREDENTIALS: a conta é ligada por login na Etapa 4.
+# O Google desativou o token de desenvolvedor em 09/09/2026, então não existe
+# chave de Google Ads para o aluno buscar ou colar nesta etapa.
+GOOGLE_ENV = CONFIG_DIR / "google_ads.env"
 
 
 def mascarar(valor):
@@ -246,6 +250,34 @@ def coletar_opcional(identificador, titulo, explicacao, instrucao):
     return True
 
 
+def informar_google_ads():
+    """Avisa que o Google Ads fica para a Etapa 4, sem pedir nem alterar valores."""
+    print("\nGoogle Ads — integração opcional")
+    print("Não há nada para colar agora. A conta é ligada na Etapa 4, entrando com o seu login do Google.")
+    print("O Google desativou o antigo token de desenvolvedor em 09/09/2026: não é preciso pedir um.")
+    if not GOOGLE_ENV.exists():
+        return
+    # A Etapa 4 atualiza este arquivo. A cópia do original precisa existir antes
+    # disso para o setup_uninstall.py restaurar em vez de apagar.
+    if preservar_se_existente(GOOGLE_ENV):
+        print("✅ A configuração de Google Ads que você já tinha foi mantida como estava.")
+    else:
+        print("⚠️  A configuração de Google Ads foi mantida, mas não consegui guardar a cópia de segurança dela.")
+    proteger_arquivo(GOOGLE_ENV)
+
+
+def status_google_ads():
+    """Descreve o que está gravado, sem afirmar que a conexão funciona agora."""
+    estado = ler_env(GOOGLE_ENV).get("STATUS", "").strip()
+    if estado == "connected":
+        return "conexão registrada na Etapa 4"
+    if estado == "pending":
+        return "conexão pendente; conclua na Etapa 4"
+    if estado in ("pulado", "skipped"):
+        return "opcional — pulada"
+    return "não conectada; a conta é ligada na Etapa 4"
+
+
 def mostrar_status():
     print("Configuração atual das credenciais (valores mascarados):")
     for identificador, (filename, chave_nome) in CREDENTIALS.items():
@@ -259,6 +291,8 @@ def mostrar_status():
         else:
             print(f"  {identificador}: não configurada")
         proteger_arquivo(path)
+    print(f"  google_ads: {status_google_ads()}")
+    proteger_arquivo(GOOGLE_ENV)
 
 
 def main(argv=None):
@@ -272,7 +306,8 @@ def main(argv=None):
         return 0
 
     print("\n🔐 Etapa 1 — Chaves e contas")
-    print("A chave do Gemini é obrigatória. Meta Ads, Google Ads e Cloudflare são opcionais e podem ser puladas.")
+    print("A chave do Gemini é obrigatória. Meta Ads e Cloudflare são opcionais e podem ser puladas.")
+    print("O Google Ads também é opcional e fica para a Etapa 4.")
     try:
         gemini_ok = coletar_gemini()
         coletar_opcional(
@@ -281,12 +316,7 @@ def main(argv=None):
             "O token permite ler dados da conta de anúncios. Ele pode ser obtido no Business Manager, por OAuth ou por um usuário do sistema.",
             "Cole o token de acesso da Meta",
         )
-        coletar_opcional(
-            "google_ads",
-            "Google Ads — integração opcional",
-            "O token de desenvolvedor é solicitado no Centro de API do Google Ads; a autenticação da conta será concluída quando a integração for escolhida.",
-            "Cole o token de desenvolvedor do Google Ads",
-        )
+        informar_google_ads()
         coletar_opcional(
             "cloudflare",
             "Cloudflare — integração opcional",
